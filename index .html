@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>تخته‌یار</title>
+<style>
+  :root {
+    --bar-bg: linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #0ea5e9 100%);
+    --panel-bg: #f8fafc;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; font-family: Tahoma, "Vazirmatn", "Segoe UI", sans-serif;
+    background: #ffffff; color: var(--text);
+  }
+  #app { display: flex; flex-direction: column; width: 100%; height: 100%; position: relative; }
+
+  /* پنل بالای نوار دسته‌ها (هیچ‌وقت روی صفحه سفید نمی‌افتد) */
+  #subpanel {
+    display: none;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    max-height: 155px;
+    overflow-y: auto;
+    z-index: 20;
+  }
+  #subpanel.open { display: flex; }
+
+  /* نوار رنگی و زیبا بالای تخته */
+  #topbar {
+    background: var(--bar-bg);
+    color: #fff;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    flex-shrink: 0;
+    z-index: 30;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+  }
+  #topbar::-webkit-scrollbar, #subpanel::-webkit-scrollbar { height: 5px; width: 5px; }
+  #topbar::-webkit-scrollbar-thumb, #subpanel::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.5); border-radius: 6px; }
+
+  .channel-btn {
+    background: #16a34a;
+    color: #fff;
+    text-decoration: none;
+    padding: 6px 11px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.35);
+    transition: transform 0.12s, background 0.15s;
+  }
+  .channel-btn:active { transform: scale(0.96); }
+
+  .cat-btn {
+    background: rgba(255,255,255,0.16);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.25);
+    padding: 6px 10px;
+    border-radius: 9px;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .cat-btn.active, .cat-btn:hover { background: #ffffff; color: #1e3a8a; font-weight: bold; }
+
+  .tool-chip {
+    background: #ffffff;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 5px 9px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .tool-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* محدوده سفید بزرگ و آزاد تخته */
+  #stage-wrap {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #ffffff;
+    touch-action: none;
+  }
+  canvas.layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #bg-canvas { z-index: 1; pointer-events: none; }
+  #book-canvas { z-index: 2; pointer-events: none; }
+  #grid-assist-canvas { z-index: 3; pointer-events: none; }
+  #ink-canvas { z-index: 4; }
+  #laser-canvas { z-index: 5; pointer-events: none; }
+  #objects-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+
+  .board-obj {
+    position: absolute;
+    transform-origin: center center;
+    pointer-events: auto;
+    cursor: move;
+    touch-action: none;
+  }
+  .board-obj.selected {
+    outline: 2px dashed #2563eb;
+    outline-offset: 3px;
+  }
+  .board-obj:not(.selected) .obj-handle,
+  .board-obj:not(.selected) .obj-delete,
+  .board-obj:not(.selected) .obj-axis-handle {
+    display: none !important;
+  }
+  .obj-handle {
+    position: absolute;
+    width: 18px; height: 18px;
+    background: #2563eb;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    left: -9px; bottom: -9px;
+    cursor: nwse-resize;
+    z-index: 3;
+  }
+  .obj-axis-handle {
+    position: absolute;
+    width: 20px; height: 20px;
+    background: #059669;
+    color: #fff;
+    font-size: 13px;
+    font-weight: bold;
+    line-height: 18px;
+    text-align: center;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    left: -10px; top: -10px;
+    cursor: ew-resize;
+    z-index: 3;
+  }
+  .obj-delete {
+    position: absolute;
+    width: 20px; height: 20px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: center;
+    border-radius: 50%;
+    right: -10px; top: -10px;
+    cursor: pointer;
+    z-index: 3;
+  }
+
+  /* انیمیشن استیکرها و گیف‌ها */
+  @keyframes bounceY { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  @keyframes pulseRing { 0%{transform:scale(0.85);opacity:0.9} 100%{transform:scale(1.35);opacity:0} }
+  @keyframes waveHand { 0%,100%{transform:rotate(0deg)} 50%{transform:rotate(18deg)} }
+  @keyframes slideRight { 0%,100%{transform:translateX(0)} 50%{transform:translateX(8px)} }
+  @keyframes slideDown { 0%,100%{transform:translateY(0)} 50%{transform:translateY(8px)} }
+  .anim-bounce { animation: bounceY 1.1s infinite ease-in-out; }
+  .anim-wave { animation: waveHand 1s infinite ease-in-out; transform-origin: bottom center; }
+  .anim-right { animation: slideRight 1s infinite ease-in-out; }
+  .anim-down { animation: slideDown 1s infinite ease-in-out; }
+  .pulse-circle {
+    width: 54px; height: 54px; border-radius: 50%;
+    border: 4px solid #ef4444; position: relative;
+  }
+  .pulse-circle::after {
+    content: ""; position: absolute; inset: -4px; border-radius: 50%;
+    border: 4px solid #ef4444; animation: pulseRing 1.4s infinite;
+  }
+
+  /* ذره‌بین، نورافکن، پرده، ماشین‌حساب، تایمر */
+  #magnifier {
+    position: absolute; display: none; width: 170px; height: 170px;
+    border-radius: 50%; border: 4px solid #2563eb;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+    overflow: hidden; z-index: 25; cursor: move; background: #fff;
+  }
+  #spotlight {
+    position: absolute; inset: 0; display: none; z-index: 15;
+    pointer-events: none;
+  }
+  #curtain-top, #curtain-bottom {
+    position: absolute; left: 0; right: 0; background: #1e293b;
+    z-index: 16; display: none;
+  }
+  #curtain-top { top: 0; height: 0; border-bottom: 4px solid #38bdf8; }
+  #curtain-bottom { bottom: 0; height: 0; border-top: 4px solid #38bdf8; }
+
+  .floating-box {
+    position: absolute; top: 16px; right: 16px;
+    background: #ffffff; border: 1px solid var(--border);
+    border-radius: 14px; box-shadow: 0 10px 28px rgba(15,23,42,0.18);
+    padding: 10px; z-index: 26; display: none; min-width: 220px;
+  }
+  .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; }
+  .calc-btn {
+    padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px;
+    background: #f8fafc; font-size: 14px; font-weight: bold; cursor: pointer;
+  }
+  .calc-btn.op { background: #dbeafe; color: #1d4ed8; }
+  .calc-btn.eq { background: #2563eb; color: #fff; }
+
+  /* حالت تمام‌صفحه بازی وقتی #play=... باز شود */
+  body.game-only #topbar,
+  body.game-only #subpanel { display: none !important; }
+  body.game-only #stage-wrap { width: 100vw; height: 100vh; }
+  #game-iframe {
+    display: none; position: fixed; inset: 0;
+    width: 100vw; height: 100vh; border: none; z-index: 9999; background: #fff;
+  }
+  body.game-only #game-iframe { display: block; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.55);
+    display: none; align-items: center; justify-content: center; z-index: 100; padding: 14px;
+  }
+  .modal-card {
+    background: #fff; border-radius: 16px; max-width: 500px; width: 100%;
+    padding: 18px; box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- پنل بازشونده بالای نوار دسته‌ها -->
+  <div id="subpanel"></div>
+
+  <!-- نوار رنگی بالای تخته -->
+  <div id="topbar">
+    <a class="channel-btn" href="https://eitaa.com/joinchat/1547895660C491abe8b7e" target="_blank" rel="noopener noreferrer">ورود به کانال</a>
+    <button class="cat-btn active" data-cat="draw">رسم و نوشتن</button>
+    <button class="cat-btn" data-cat="geo2d">اشکال هندسی</button>
+    <button class="cat-btn" data-cat="geo3d">سه‌بعدی و گسترده</button>
+    <button class="cat-btn" data-cat="frac">کسرها</button>
+    <button class="cat-btn" data-cat="arrows">فلش‌ها</button>
+    <button class="cat-btn" data-cat="axes">محورها</button>
+    <button class="cat-btn" data-cat="elem">پایه اول و دوم</button>
+    <button class="cat-btn" data-cat="math_tools">ابزار و فرمول</button>
+    <button class="cat-btn" data-cat="stickers">استیکر و گیف</button>
+    <button class="cat-btn" data-cat="focus">تمرکز و زمان</button>
+    <button class="cat-btn" data-cat="bg">پس‌زمینه</button>
+    <button class="cat-btn" data-cat="book">کتاب و PDF</button>
+    <button class="cat-btn" data-cat="html_game">قراردادن فایل HTML</button>
+  </div>
+
+  <!-- صفحهٔ سفید تمیز و آزاد تخته -->
+  <div id="stage-wrap">
+    <canvas id="bg-canvas" class="layer"></canvas>
+    <canvas id="book-canvas" class="layer"></canvas>
+    <canvas id="grid-assist-canvas" class="layer"></canvas>
+    <canvas id="ink-canvas" class="layer"></canvas>
+    <canvas id="laser-canvas" class="layer"></canvas>
+    <div id="objects-layer"></div>
+
+    <div id="spotlight"></div>
+    <div id="curtain-top"></div>
+    <div id="curtain-bottom"></div>
+
+    <!-- ذره‌بین شناور -->
+    <div id="magnifier">
+      <canvas id="mag-canvas" width="170" height="170"></canvas>
+    </div>
+
+    <!-- ماشین‌حساب فارسی شناور -->
+    <div id="calc-box" class="floating-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>ماشین‌حساب</strong>
+        <button onclick="toggleCalc(false)" style="border:none;background:none;font-size:16px;cursor:pointer;">✕</button>
+      </div>
+      <input id="calc-display" type="text" readonly value="۰" style="width:100%;margin-top:6px;padding:8px;font-size:18px;text-align:left;direction:ltr;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;" />
+      <div class="calc-grid" id="calc-keys"></div>
+      <button onclick="sendCalcToBoard()" style="width:100%;margin-top:8px;padding:7px;border:none;border-radius:8px;background:#059669;color:#fff;font-weight:bold;cursor:pointer;">ارسال نتیجه روی تخته</button>
+    </div>
+
+    <!-- تایمر کلاسی -->
+    <div id="timer-box" class="floating-box" style="left:16px;right:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>زمان‌سنج کلاسی</strong>
+        <button onclick="toggleTimerBox(false)" style="border:none;background:none;font-size:16px;cursor:pointer;">✕</button>
+      </div>
+      <div id="timer-readout" style="font-size:28px;font-weight:bold;text-align:center;margin:8px 0;direction:ltr;">۰۱:۰۰</div>
+      <div style="display:flex;gap:6px;justify-content:center;">
+        <button class="tool-chip" onclick="startTimer()">شروع/توقف</button>
+        <button class="tool-chip" onclick="resetTimer(60)">۱ دقیقه</button>
+        <button class="tool-chip" onclick="resetTimer(300)">۵ دقیقه</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- iframe اجرای مستقیم بازی بدون هیچ آیکون تخته و کانال -->
+<iframe id="game-iframe"></iframe>
+
+<!-- مودال لینک بازی بدون پسوند/کلمه HTML (بدون خطای ۴۰۴ با #play=) -->
+<div id="html-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong>لینک اجرای مستقیم بازی</strong>
+      <button onclick="closeHtmlModal()" style="border:none;background:none;font-size:18px;cursor:pointer;">✕</button>
+    </div>
+    <p style="font-size:13px;color:#475569;line-height:1.7;">
+      این لینک بدون کلمه یا پسوند HTML ساخته شده و از مسیر <code>#play=</code> استفاده می‌کند تا در ایتا خطای ۴۰۴ ندهد و تمام‌صفحه باز شود:
+    </p>
+    <input id="game-link-out" type="text" readonly style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;direction:ltr;font-size:12px;" />
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+      <button class="tool-chip active" onclick="copyGameLink()">کپی لینک</button>
+      <button class="tool-chip" onclick="downloadStandaloneGame()">دانلود فایل مستقل بازی</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file-media" accept="image/*,.gif" style="display:none" />
+<input type="file" id="file-bg" accept="image/*" style="display:none" />
+<input type="file" id="file-book" accept="image/*,.pdf" style="display:none" />
+<input type="file" id="file-html" accept=".html,.htm" style="display:none" />
+
+<script>
+const PERSIAN_DIGITS = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹"];
+const toFa = n => String(n).replace(/\d/g, d => PERSIAN_DIGITS[d]);
+const fromFa = s => String(s).replace(/[۰-۹]/g, d => PERSIAN_DIGITS.indexOf(d));
+
+// بررسی لینک بازی (#play=...) برای اجرای تمام‌صفحه بدون هیچ ابزار تخته یا کانال
+(function checkGameHash() {
+  const h = window.location.hash || "";
+  if (h.startsWith("#play=")) {
+    try {
+      const b64 = decodeURIComponent(h.slice(6));
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const htmlText = new TextDecoder().decode(bytes);
+      document.body.classList.add("game-only");
+      const iframe = document.getElementById("game-iframe");
+      iframe.srcdoc = htmlText;
+    } catch (e) {}
+  }
+})();
+
+const stageWrap = document.getElementById("stage-wrap");
+const bgCanvas = document.getElementById("bg-canvas");
+const bookCanvas = document.getElementById("book-canvas");
+const assistCanvas = document.getElementById("grid-assist-canvas");
+const inkCanvas = document.getElementById("ink-canvas");
+const laserCanvas = document.getElementById("laser-canvas");
+const objectsLayer = document.getElementById("objects-layer");
+const subpanel = document.getElementById("subpanel");
+
+const state = {
+  tool: "pen", // select, pen, smart, line, dash, highlight, eraser, laser, finger, mouse_ptr, text
+  color: "#1e293b",
+  lineWidth: 4,
+  bgType: "plain",
+  bgImage: null,
+  pages: [{}],
+  pageIndex: 0,
+  history: [[]],
+  redoStack: [],
+  objects: [],
+  selectedId: null,
+  magnifierOn: false,
+  magZoom: 2.2,
+  spotlightOn: false,
+  curtainMode: "none",
+  bookImg: null,
+  assistGrid: false,
+  symmetryAxis: false,
+  assistCells: new Set(),
+  lastGameHtml: ""
+};
+
+function resizeAll() {
+  const rect = stageWrap.getBoundingClientRect();
+  const w = Math.max(300, Math.floor(rect.width));
+  const h = Math.max(200, Math.floor(rect.height));
+  [bgCanvas, bookCanvas, assistCanvas, inkCanvas, laserCanvas].forEach(c => {
+    const temp = document.createElement("canvas");
+    temp.width = c.width || w;
+    temp.height = c.height || h;
+    temp.getContext("2d").drawImage(c, 0, 0);
+    c.width = w;
+    c.height = h;
+    c.getContext("2d").drawImage(temp, 0, 0);
+  });
+  drawBackground();
+  drawBookLayer();
+  drawAssistLayer();
+}
+window.addEventListener("resize", resizeAll);
+
+function drawBackground() {
+  const ctx = bgCanvas.getContext("2d");
+  const w = bgCanvas.width, h = bgCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  let fill = "#ffffff", stroke = "#e2e8f0";
+  if (state.bgType === "green") { fill = "#14532d"; stroke = "rgba(255,255,255,0.16)"; }
+  else if (state.bgType === "navy") { fill = "#0f172a"; stroke = "rgba(255,255,255,0.16)"; }
+  else if (state.bgType === "cream") { fill = "#fef3c7"; stroke = "#e5d5a7"; }
+
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, 0, w, h);
+
+  if (state.bgImage) {
+    ctx.drawImage(state.bgImage, 0, 0, w, h);
+    return;
+  }
+
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1;
+  if (state.bgType === "grid_fine" || state.bgType === "grid_coarse") {
+    const step = state.bgType === "grid_fine" ? 20 : 40;
+    for (let x = 0; x <= w; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y <= h; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  } else if (state.bgType === "dots") {
+    ctx.fillStyle = "#94a3b8";
+    for (let x = 24; x < w; x += 28) {
+      for (let y = 24; y < h; y += 28) {
+        ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  } else if (state.bgType === "lines") {
+    for (let y = 40; y < h; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  } else if (state.bgType === "double_line") {
+    for (let y = 40; y < h; y += 44) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      ctx.strokeStyle = "#fca5a5";
+      ctx.beginPath(); ctx.moveTo(0, y + 16); ctx.lineTo(w, y + 16); ctx.stroke();
+      ctx.strokeStyle = stroke;
+    }
+  } else if (state.bgType === "iso") {
+    const s = 32, dx = s * Math.cos(Math.PI / 6), dy = s * Math.sin(Math.PI / 6);
+    for (let x = -h; x < w + h; x += dx * 2) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + h / Math.tan(Math.PI / 6), h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - h / Math.tan(Math.PI / 6), h); ctx.stroke();
+    }
+  } else if (state.bgType === "xy") {
+    const cx = w / 2, cy = h / 2;
+    ctx.strokeStyle = "#cbd5e1";
+    for (let x = cx % 30; x < w; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = cy % 30; y < h; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+  }
+}
+
+function drawBookLayer() {
+  const ctx = bookCanvas.getContext("2d");
+  ctx.clearRect(0, 0, bookCanvas.width, bookCanvas.height);
+  if (state.bookImg) {
+    const scale = Math.min(bookCanvas.width / state.bookImg.width, bookCanvas.height / state.bookImg.height) * 0.9;
+    const dw = state.bookImg.width * scale;
+    const dh = state.bookImg.height * scale;
+    ctx.drawImage(state.bookImg, (bookCanvas.width - dw) / 2, (bookCanvas.height - dh) / 2, dw, dh);
+  }
+}
+
+function drawAssistLayer() {
+  const ctx = assistCanvas.getContext("2d");
+  const w = assistCanvas.width, h = assistCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (!state.assistGrid && !state.symmetryAxis && state.assistCells.size === 0) return;
+
+  const cell = 36;
+  const cols = Math.floor(w / cell);
+  const rows = Math.floor(h / cell);
+  const ox = Math.floor((w - cols * cell) / 2);
+  const oy = Math.floor((h - rows * cell) / 2);
+
+  state.assistCells.forEach(key => {
+    const [r, c] = key.split(",").map(Number);
+    ctx.fillStyle = state.color + "55";
+    ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
+  });
+
+  if (state.assistGrid) {
+    ctx.strokeStyle = "rgba(37, 99, 235, 0.45)";
+    ctx.lineWidth = 1.2;
+    for (let r = 0; r <= rows; r++) {
+      ctx.beginPath(); ctx.moveTo(ox, oy + r * cell); ctx.lineTo(ox + cols * cell, oy + r * cell); ctx.stroke();
+    }
+    for (let c = 0; c <= cols; c++) {
+      ctx.beginPath(); ctx.moveTo(ox + c * cell, oy); ctx.lineTo(ox + c * cell, oy + rows * cell); ctx.stroke();
+    }
+  }
+
+  if (state.symmetryAxis) {
+    const midX = ox + Math.floor(cols / 2) * cell;
+    ctx.save();
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.moveTo(midX, oy); ctx.lineTo(midX, oy + rows * cell); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function selectObject(id) {
+  state.selectedId = id;
+  document.querySelectorAll(".board-obj").forEach(el => {
+    el.classList.toggle("selected", el.dataset.id === id);
+  });
+}
+
+// ضربه روی فضای خالی تخته باعث مخفی شدن دستگیره‌ها و ضربدر می‌شود
+inkCanvas.addEventListener("pointerdown", e => {
+  if (state.selectedId) selectObject(null);
+  handleInkStart(e);
+});
+
+// رسم آزاد، قلم هوشمند، خط، خط‌چین، هایلایت، پاک‌کن، لیزر، متن
+let drawing = false, points = [], startPt = null;
+const laserTrails = [];
+
+function handleInkStart(e) {
+  const rect = inkCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  if (state.assistGrid || state.symmetryAxis) {
+    const cell = 36;
+    const cols = Math.floor(assistCanvas.width / cell);
+    const rows = Math.floor(assistCanvas.height / cell);
+    const ox = Math.floor((assistCanvas.width - cols * cell) / 2);
+    const oy = Math.floor((assistCanvas.height - rows * cell) / 2);
+    const c = Math.floor((x - ox) / cell);
+    const r = Math.floor((y - oy) / cell);
+    if (r >= 0 && r < rows && c >= 0 && c < cols) {
+      const k = `${r},${c}`;
+      if (state.assistCells.has(k)) state.assistCells.delete(k);
+      else state.assistCells.add(k);
+      if (state.symmetryAxis) {
+        const midC = Math.floor(cols / 2);
+        const symC = 2 * midC - 1 - c;
+        if (symC >= 0 && symC < cols) {
+          const sk = `${r},${symC}`;
+          if (state.assistCells.has(sk)) state.assistCells.delete(sk);
+          else state.assistCells.add(sk);
+        }
+      }
+      drawAssistLayer();
+    }
+  }
+
+  if (state.tool === "text") {
+    const txt = prompt("متن مورد نظر را بنویسید:");
+    if (txt) {
+      createBoardObject({
+        type: "html",
+        x: x - 40,
+        y: y - 16,
+        w: 160,
+        h: 44,
+        html: `<div style="font-size:22px;font-weight:bold;color:${state.color};padding:4px 8px;">${escapeHtml(txt)}</div>`
+      });
+    }
+    return;
+  }
+
+  if (state.tool === "select") return;
+  drawing = true;
+  startPt = { x, y };
+  points = [{ x, y }];
+}
+
+inkCanvas.addEventListener("pointermove", e => {
+  const rect = inkCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  updateMagnifier(x, y);
+  updateSpotlight(x, y);
+
+  if (!drawing) return;
+  points.push({ x, y });
+  const ctx = inkCanvas.getContext("2d");
+
+  if (state.tool === "laser") {
+    laserTrails.push({ x, y, alpha: 1 });
+    return;
+  }
+  if (state.tool === "eraser") {
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.lineWidth = state.lineWidth * 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const p0 = points[points.length - 2] || points[0];
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+  } else if (state.tool === "pen" || state.tool === "highlight") {
+    ctx.save();
+    ctx.strokeStyle = state.color;
+    ctx.globalAlpha = state.tool === "highlight" ? 0.35 : 1;
+    ctx.lineWidth = state.tool === "highlight" ? state.lineWidth * 4 : state.lineWidth;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    const p0 = points[points.length - 2] || points[0];
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+});
+
+window.addEventListener("pointerup", e => {
+  if (!drawing) return;
+  drawing = false;
+  const rect = inkCanvas.getBoundingClientRect();
+  const endPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  const ctx = inkCanvas.getContext("2d");
+
+  if (state.tool === "line" || state.tool === "dash") {
+    ctx.save();
+    ctx.strokeStyle = state.color;
+    ctx.lineWidth = state.lineWidth;
+    ctx.lineCap = "round";
+    if (state.tool === "dash") ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.moveTo(startPt.x, startPt.y);
+    ctx.lineTo(endPt.x, endPt.y);
+    ctx.stroke();
+    ctx.restore();
+  } else if (state.tool === "smart" && points.length > 4) {
+    drawSmartShape(ctx, points, state.color, state.lineWidth);
+  }
+});
+
+// تشخیص هوشمند شکل برای قلم هوشمند
+function drawSmartShape(ctx, pts, color, lw) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  pts.forEach(p => { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); });
+  const w = maxX - minX, h = maxY - minY;
+  const first = pts[0], last = pts[pts.length - 1];
+  const distEnd = Math.hypot(last.x - first.x, last.y - first.y);
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineJoin = "round";
+
+  if (distEnd < 45 && w > 25 && h > 25) {
+    const ratio = w / h;
+    if (ratio > 0.75 && ratio < 1.33) {
+      // دایره یا مربع
+      const r = Math.min(w, h) / 2;
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      // بیضی یا مستطیل
+      ctx.beginPath(); ctx.ellipse((minX + maxX) / 2, (minY + maxY) / 2, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  } else {
+    ctx.beginPath(); ctx.moveTo(first.x, first.y); ctx.lineTo(last.x, last.y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// رندر لیزر محوشونده
+(function animateLaser() {
+  const ctx = laserCanvas.getContext("2d");
+  ctx.clearRect(0, 0, laserCanvas.width, laserCanvas.height);
+  for (let i = laserTrails.length - 1; i >= 0; i--) {
+    const t = laserTrails[i];
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(239, 68, 68, ${t.alpha})`;
+    ctx.fill();
+    t.alpha -= 0.04;
+    if (t.alpha <= 0) laserTrails.splice(i, 1);
+  }
+  requestAnimationFrame(animateLaser);
+})();
+
+// ساخت آبجکت جابه‌جاشدنی و تغییر اندازه‌پذیر روی تخته
+function createBoardObject({ type = "html", x = 120, y = 120, w = 130, h = 130, html = "", scale = 1, axisValue = 10 }) {
+  const id = "obj_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+  const el = document.createElement("div");
+  el.className = "board-obj";
+  el.dataset.id = id;
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  el.style.width = w + "px";
+  el.style.height = h + "px";
+  el.style.transform = `scale(${scale})`;
+
+  const delBtn = document.createElement("div");
+  delBtn.className = "obj-delete";
+  delBtn.textContent = "✕";
+  delBtn.addEventListener("pointerdown", e => { e.stopPropagation(); el.remove(); });
+
+  const resizeBtn = document.createElement("div");
+  resizeBtn.className = "obj-handle";
+
+  const content = document.createElement("div");
+  content.style.width = "100%";
+  content.style.height = "100%";
+  content.innerHTML = html;
+
+  el.appendChild(delBtn);
+  el.appendChild(resizeBtn);
+  el.appendChild(content);
+  objectsLayer.appendChild(el);
+  selectObject(id);
+
+  // جابه‌جایی روان با انگشت یا موس
+  let dragging = false, startX = 0, startY = 0, origX = x, origY = y;
+  content.addEventListener("pointerdown", e => {
+    e.stopPropagation();
+    selectObject(id);
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    origX = parseFloat(el.style.left) || 0;
+    origY = parseFloat(el.style.top) || 0;
+    content.setPointerCapture(e.pointerId);
+  });
+  content.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    el.style.left = (origX + (e.clientX - startX)) + "px";
+    el.style.top = (origY + (e.clientY - startY)) + "px";
+  });
+  content.addEventListener("pointerup", () => { dragging = false; });
+
+  // تغییر اندازه متقارن و روان با دستگیره گوشه
+  let resizing = false, rStartX = 0, rStartY = 0, rOrigW = w, rOrigH = h;
+  resizeBtn.addEventListener("pointerdown", e => {
+    e.stopPropagation();
+    resizing = true;
+    rStartX = e.clientX;
+    rStartY = e.clientY;
+    rOrigW = parseFloat(el.style.width) || w;
+    rOrigH = parseFloat(el.style.height) || h;
+    resizeBtn.setPointerCapture(e.pointerId);
+  });
+  resizeBtn.addEventListener("pointermove", e => {
+    if (!resizing) return;
+    const delta = (rStartX - e.clientX) + (e.clientY - rStartY);
+    const nw = Math.max(40, rOrigW + delta);
+    const nh = Math.max(40, rOrigH + delta * (rOrigH / rOrigW));
+    el.style.width = nw + "px";
+    el.style.height = nh + "px";
+  });
+  resizeBtn.addEventListener("pointerup", () => { resizing = false; });
+
+  return el;
+}
+
+// SVG اشکال دوبعدی، سه‌بعدی، گسترده، کسر، فلش و محور
+function shapeSvg(kind, c) {
+  const s = `stroke="${c}" stroke-width="4" fill="${c}22" stroke-linejoin="round" stroke-linecap="round"`;
+  const map = {
+    square: `<svg viewBox="0 0 100 100"><rect x="18" y="18" width="64" height="64" ${s}/></svg>`,
+    rect: `<svg viewBox="0 0 120 80"><rect x="12" y="16" width="96" height="48" ${s}/></svg>`,
+    tri: `<svg viewBox="0 0 100 100"><polygon points="50,14 88,84 12,84" ${s}/></svg>`,
+    right_tri: `<svg viewBox="0 0 100 100"><polygon points="18,18 18,82 84,82" ${s}/></svg>`,
+    iso_tri: `<svg viewBox="0 0 100 100"><polygon points="50,12 80,86 20,86" ${s}/></svg>`,
+    circle: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" ${s}/></svg>`,
+    ellipse: `<svg viewBox="0 0 120 80"><ellipse cx="60" cy="40" rx="44" ry="26" ${s}/></svg>`,
+    rhombus: `<svg viewBox="0 0 100 100"><polygon points="50,12 86,50 50,88 14,50" ${s}/></svg>`,
+    para: `<svg viewBox="0 0 120 80"><polygon points="30,18 104,18 88,62 14,62" ${s}/></svg>`,
+    trap: `<svg viewBox="0 0 120 80"><polygon points="32,18 88,18 106,62 14,62" ${s}/></svg>`,
+    pent: `<svg viewBox="0 0 100 100"><polygon points="50,12 86,38 72,82 28,82 14,38" ${s}/></svg>`,
+    hex: `<svg viewBox="0 0 100 100"><polygon points="50,12 84,31 84,69 50,88 16,69 16,31" ${s}/></svg>`,
+    oct: `<svg viewBox="0 0 100 100"><polygon points="34,14 66,14 86,34 86,66 66,86 34,86 14,66 14,34" ${s}/></svg>`,
+    star: `<svg viewBox="0 0 100 100"><polygon points="50,10 62,36 90,40 70,60 75,88 50,74 25,88 30,60 10,40 38,36" ${s}/></svg>`,
+    cube: `<svg viewBox="0 0 100 100"><polygon points="28,28 72,28 72,72 28,72" ${s}/><polygon points="28,28 46,14 90,14 72,28" ${s}/><line x1="72" y1="72" x2="90" y2="58" ${s}/></svg>`,
+    box3d: `<svg viewBox="0 0 120 90"><rect x="18" y="28" width="68" height="44" ${s}/><polygon points="18,28 36,14 104,14 86,28" ${s}/><line x1="86" y1="72" x2="104" y2="58" ${s}/></svg>`,
+    sphere: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" ${s}/><ellipse cx="50" cy="50" rx="34" ry="12" fill="none" stroke="${c}" stroke-width="2.5"/></svg>`,
+    cyl: `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="22" rx="28" ry="10" ${s}/><path d="M22,22 V78 A28,10 0 0,0 78,78 V22" ${s}/></svg>`,
+    cone: `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="78" rx="30" ry="10" ${s}/><line x1="20" y1="78" x2="50" y2="18" ${s}/><line x1="80" y1="78" x2="50" y2="18" ${s}/></svg>`,
+    pyr: `<svg viewBox="0 0 100 100"><polygon points="20,76 64,76 80,62 36,62" ${s}/><line x1="20" y1="76" x2="50" y2="16" ${s}/><line x1="64" y1="76" x2="50" y2="16" ${s}/><line x1="80" y1="62" x2="50" y2="16" ${s}/></svg>`,
+    prism: `<svg viewBox="0 0 110 90"><polygon points="20,68 50,24 80,68" ${s}/><line x1="50" y1="24" x2="80" y2="38" ${s}/><line x1="80" y1="68" x2="100" y2="54" ${s}/></svg>`,
+    net_cube: `<svg viewBox="0 0 140 110"><rect x="48" y="8" width="24" height="24" ${s}/><rect x="24" y="32" width="24" height="24" ${s}/><rect x="48" y="32" width="24" height="24" ${s}/><rect x="72" y="32" width="24" height="24" ${s}/><rect x="96" y="32" width="24" height="24" ${s}/><rect x="48" y="56" width="24" height="24" ${s}/></svg>`,
+    net_pyr: `<svg viewBox="0 0 120 120"><rect x="40" y="40" width="40" height="40" ${s}/><polygon points="40,40 80,40 60,12" ${s}/><polygon points="40,80 80,80 60,108" ${s}/><polygon points="40,40 40,80 12,60" ${s}/><polygon points="80,40 80,80 108,60" ${s}/></svg>`,
+    net_cyl: `<svg viewBox="0 0 140 90"><rect x="30" y="28" width="80" height="34" ${s}/><circle cx="70" cy="14" r="12" ${s}/><circle cx="70" cy="76" r="12" ${s}/></svg>`
+  };
+  return map[kind] || map.square;
+}
+
+// ذره‌بین واقعی برای زوم نوشته‌ها و محتوای زیر آن
+const magEl = document.getElementById("magnifier");
+const magCanvas = document.getElementById("mag-canvas");
+function updateMagnifier(x, y) {
+  if (!state.magnifierOn) return;
+  const r = magEl.offsetWidth / 2;
+  magEl.style.left = (x - r) + "px";
+  magEl.style.top = (y - r) + "px";
+  const mctx = magCanvas.getContext("2d");
+  mctx.clearRect(0, 0, magCanvas.width, magCanvas.height);
+  const sw = magCanvas.width / state.magZoom;
+  const sh = magCanvas.height / state.magZoom;
+  const sx = Math.max(0, x - sw / 2);
+  const sy = Math.max(0, y - sh / 2);
+  [bgCanvas, bookCanvas, assistCanvas, inkCanvas].forEach(c => {
+    mctx.drawImage(c, sx, sy, sw, sh, 0, 0, magCanvas.width, magCanvas.height);
+  });
+}
+
+function updateSpotlight(x, y) {
+  const sp = document.getElementById("spotlight");
+  if (!state.spotlightOn) { sp.style.display = "none"; return; }
+  sp.style.display = "block";
+  sp.style.background = `radial-gradient(circle 110px at ${x}px ${y}px, transparent 0%, rgba(15,23,42,0.78) 100%)`;
+}
+
+// ماشین‌حساب فارسی
+(function initCalc() {
+  const keys = ["۷","۸","۹","÷","۴","۵","۶","×","۱","۲","۳","-","۰","C","=","+"];
+  const grid = document.getElementById("calc-keys");
+  const disp = document.getElementById("calc-display");
+  keys.forEach(k => {
+    const b = document.createElement("button");
+    b.className = "calc-btn" + (["÷","×","-","+"].includes(k) ? " op" : k === "=" ? " eq" : "");
+    b.textContent = k;
+    b.onclick = () => {
+      if (k === "C") { disp.value = "۰"; return; }
+      if (k === "=") {
+        try {
+          const expr = fromFa(disp.value).replace(/×/g, "*").replace(/÷/g, "/");
+          const res = Function('"use strict";return (' + expr + ')')();
+          disp.value = toFa(res);
+        } catch { disp.value = "خطا"; }
+        return;
+      }
+      if (disp.value === "۰" && !["÷","×","-","+"].includes(k)) disp.value = k;
+      else disp.value += k;
+    };
+    grid.appendChild(b);
+  });
+})();
+function toggleCalc(show) { document.getElementById("calc-box").style.display = show ? "block" : "none"; }
+function sendCalcToBoard() {
+  const val = document.getElementById("calc-display").value;
+  createBoardObject({
+    x: 150, y: 120, w: 140, h: 46,
+    html: `<div style="font-size:24px;font-weight:bold;color:#1d4ed8;background:#eff6ff;border:2px solid #2563eb;border-radius:10px;padding:6px 12px;text-align:center;">${escapeHtml(val)}</div>`
+  });
+}
+
+// تایمر کلاسی
+let timerSec = 60, timerIv = null;
+function toggleTimerBox(show) { document.getElementById("timer-box").style.display = show ? "block" : "none"; }
+function renderTimer() {
+  const m = String(Math.floor(timerSec / 60)).padStart(2, "0");
+  const s = String(timerSec % 60).padStart(2, "0");
+  document.getElementById("timer-readout").textContent = toFa(`${m}:${s}`);
+}
+function startTimer() {
+  if (timerIv) { clearInterval(timerIv); timerIv = null; return; }
+  timerIv = setInterval(() => {
+    if (timerSec > 0) { timerSec--; renderTimer(); }
+    else { clearInterval(timerIv); timerIv = null; }
+  }, 1000);
+}
+function resetTimer(sec) { clearInterval(timerIv); timerIv = null; timerSec = sec; renderTimer(); }
+
+// پنل‌های هر دسته در بالای نوار دسته‌ها
+const SUBPANELS = {
+  draw: () => `
+    <button class="tool-chip ${state.tool==='select'?'active':''}" onclick="setTool('select')">انتخاب و جابجایی</button>
+    <button class="tool-chip ${state.tool==='pen'?'active':''}" onclick="setTool('pen')">قلم آزاد</button>
+    <button class="tool-chip ${state.tool==='smart'?'active':''}" onclick="setTool('smart')">قلم هوشمند</button>
+    <button class="tool-chip ${state.tool==='line'?'active':''}" onclick="setTool('line')">خط صاف</button>
+    <button class="tool-chip ${state.tool==='dash'?'active':''}" onclick="setTool('dash')">خط‌چین</button>
+    <button class="tool-chip ${state.tool==='highlight'?'active':''}" onclick="setTool('highlight')">هایلایت</button>
+    <button class="tool-chip ${state.tool==='eraser'?'active':''}" onclick="setTool('eraser')">پاک‌کن</button>
+    <button class="tool-chip ${state.tool==='laser'?'active':''}" onclick="setTool('laser')">لیزر</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-right style=font-size:36px>👆</div>')">اشاره‌گر انگشت</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-bounce style=font-size:34px>🖱️</div>')">فلش موس</button>
+    <button class="tool-chip ${state.tool==='text'?'active':''}" onclick="setTool('text')">افزودن متن</button>
+    ${["#1e293b","#ef4444","#2563eb","#16a34a","#d97706","#9333ea"].map(c =>
+      `<button onclick="setColor('${c}')" style="width:24px;height:24px;border-radius:50%;border:${state.color===c?'3px solid #0f172a':'1px solid #94a3b8'};background:${c};cursor:pointer;"></button>`
+    ).join("")}
+    <label style="font-size:12px;">ضخامت: <input type="range" min="2" max="16" value="${state.lineWidth}" onchange="state.lineWidth=Number(this.value)"></label>
+    <button class="tool-chip" onclick="clearInk()">پاک کردن تخته</button>
+  `,
+  geo2d: () => [
+    ["square","مربع"],["rect","مستطیل"],["tri","مثلث"],["right_tri","قائم‌الزاویه"],["iso_tri","متساوی‌الساقین"],
+    ["circle","دایره"],["ellipse","بیضی"],["rhombus","لوزی"],["para","متوازی‌الاضلاع"],["trap","ذوزنقه"],
+    ["pent","پنج‌ضلعی"],["hex","شش‌ضلعی"],["oct","هشت‌ضلعی"],["star","ستاره"]
+  ].map(([k, lbl]) => `<button class="tool-chip" onclick="addShape('${k}',110)">${lbl}</button>`).join(""),
+  geo3d: () => [
+    ["cube","مکعب"],["box3d","مکعب‌مستطیل"],["sphere","کره"],["cyl","استوانه"],["cone","مخروط"],["pyr","هرم"],["prism","منشور"],
+    ["net_cube","گسترده مکعب"],["net_pyr","گسترده هرم"],["net_cyl","گسترده استوانه"]
+  ].map(([k, lbl]) => `<button class="tool-chip" onclick="addShape('${k}',130)">${lbl}</button>`).join(""),
+  frac: () => `
+    <label style="font-size:12px;">صورت: <input id="f-num" type="number" min="1" max="12" value="3" style="width:46px;"></label>
+    <label style="font-size:12px;">مخرج: <input id="f-den" type="number" min="2" max="12" value="4" style="width:46px;"></label>
+    <button class="tool-chip" onclick="addCircleFraction()">کسر دایره‌ای</button>
+    <button class="tool-chip" onclick="addBarFraction()">کسر نواری</button>
+    <button class="tool-chip ${state.symmetryAxis?'active':''}" onclick="toggleSymmetry()">خط تقارن</button>
+  `,
+  arrows: () => `
+    <button class="tool-chip" onclick="addArrow('→')">راست →</button>
+    <button class="tool-chip" onclick="addArrow('←')">چپ ←</button>
+    <button class="tool-chip" onclick="addArrow('↑')">بالا ↑</button>
+    <button class="tool-chip" onclick="addArrow('↓')">پایین ↓</button>
+    <button class="tool-chip" onclick="addArrow('↔')">دوطرفه ↔</button>
+    <button class="tool-chip" onclick="addArrow('↷')">خمیده ↷</button>
+    <button class="tool-chip" onclick="addArrow('⇢')">نقطه‌چین ⇢</button>
+    <button class="tool-chip" onclick="addArrow('➤')">توپر ➤</button>
+  `,
+  axes: () => `
+    <button class="tool-chip" onclick="addNumberLine(0,10)">محور ۰ تا ۱۰</button>
+    <button class="tool-chip" onclick="addNumberLine(0,20)">محور ۰ تا ۲۰</button>
+    <button class="tool-chip" onclick="addNumberLine(-10,10)">منفی و مثبت</button>
+    <button class="tool-chip" onclick="addNumberLine(null,null)">محور خالی</button>
+    <button class="tool-chip" onclick="addCoordPlane()">دستگاه مختصات</button>
+  `,
+  elem: () => `
+    ${["🦋","🍎","✏️","🌸","🎈","🐞","❤️"].map(em => `<button class="tool-chip" onclick="addSticker('<div style=font-size:38px>${em}</div>')">${em}</button>`).join("")}
+    <button class="tool-chip" onclick="addTally(3)">چوب‌خط ۳</button>
+    <button class="tool-chip" onclick="addTally(5)">چوب‌خط ۵</button>
+    <button class="tool-chip" onclick="addBaseTen('unit')">مکعب یکی</button>
+    <button class="tool-chip" onclick="addBaseTen('ten')">ده‌تایی</button>
+    <button class="tool-chip" onclick="addBaseTen('hundred')">صدتایی</button>
+    <button class="tool-chip" onclick="addTenFrame()">جدول ۱۰تایی</button>
+  `,
+  math_tools: () => `
+    <button class="tool-chip" onclick="addRuler()">خط‌کش ۱۵ سانتی‌متری</button>
+    <button class="tool-chip" onclick="addProtractor()">نقاله ۱۸۰ درجه</button>
+    <button class="tool-chip" onclick="addPlaceValue()">جدول ارزش مکانی</button>
+    <button class="tool-chip" onclick="addClock()">ساعت آموزشی</button>
+    <button class="tool-chip ${state.magnifierOn?'active':''}" onclick="toggleMagnifier()">ذره‌بین</button>
+    <button class="tool-chip" onclick="toggleCalc(true)">ماشین‌حساب</button>
+    <button class="tool-chip" onclick="addFormula()">فرمول‌ساز</button>
+  `,
+  stickers: () => `
+    <button class="tool-chip" onclick="addSticker('<div class=anim-right style=font-size:36px;color:#ef4444>➜</div>')">فلش متحرک راست</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-down style=font-size:36px;color:#2563eb>⬇</div>')">فلش متحرک پایین</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-bounce style=font-size:36px>📍</div>')">نشانگر جهنده</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-right style=font-size:36px>👉</div>')">دست اشاره‌گر متحرک</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-wave style=font-size:36px>👋</div>')">دست تکان‌خور</button>
+    <button class="tool-chip" onclick="addSticker('<div class=pulse-circle></div>')">دایره پالس تمرکز</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-bounce style=font-size:36px>⭐</div>')">ستاره تشویق</button>
+    <button class="tool-chip" onclick="addSticker('<div style=font-size:36px;color:#16a34a>✔</div>')">تیک تشویق</button>
+    <button class="tool-chip" onclick="addSticker('<div class=anim-bounce style=font-size:36px>💡</div>')">لامپ ایده</button>
+    <button class="tool-chip" onclick="document.getElementById('file-media').click()">آپلود گیف / تصویر</button>
+  `,
+  focus: () => `
+    <button class="tool-chip ${state.spotlightOn?'active':''}" onclick="toggleSpotlight()">نورافکن تمرکز</button>
+    <button class="tool-chip" onclick="setCurtain('top')">پرده بالا</button>
+    <button class="tool-chip" onclick="setCurtain('bottom')">پرده پایین</button>
+    <button class="tool-chip" onclick="setCurtain('none')">حذف پرده</button>
+    <button class="tool-chip" onclick="toggleTimerBox(true)">زمان‌سنج کلاسی</button>
+  `,
+  bg: () => `
+    ${[["plain","سفید ساده"],["grid_fine","شطرنجی ریز"],["grid_coarse","شطرنجی درشت"],["dots","نقطه‌چین"],["iso","ایزومتریک"],["lines","خط‌دار"],["double_line","دوخطی مشق"],["xy","مختصات X-Y"],["green","تخته سبز"],["navy","تخته سرمه‌ای"],["cream","کاغذ کرم"]]
+      .map(([k,l]) => `<button class="tool-chip ${state.bgType===k?'active':''}" onclick="setBg('${k}')">${l}</button>`).join("")}
+    <button class="tool-chip" onclick="document.getElementById('file-bg').click()">تصویر از گالری</button>
+  `,
+  book: () => `
+    <button class="tool-chip" onclick="document.getElementById('file-book').click()">انتخاب صفحه کتاب / PDF</button>
+    <button class="tool-chip ${state.assistGrid?'active':''}" onclick="toggleAssistGrid()">تشخیص جدول و خانه‌ها</button>
+    <button class="tool-chip ${state.symmetryAxis?'active':''}" onclick="toggleSymmetry()">محور تقارن</button>
+    <button class="tool-chip" onclick="clearAssistCells()">پاک کردن خانه‌های رنگی</button>
+  `,
+  html_game: () => `
+    <button class="tool-chip active" onclick="document.getElementById('file-html').click()">انتخاب فایل HTML بازی و ساخت لینک</button>
+  `
+};
+
+document.querySelectorAll(".cat-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const cat = btn.dataset.cat;
+    const isSameActive = btn.classList.contains("active") && subpanel.classList.contains("open");
+    document.querySelectorAll(".cat-btn").forEach(b => b.classList.remove("active"));
+    if (isSameActive) {
+      subpanel.classList.remove("open");
+      return;
+    }
+    btn.classList.add("active");
+    subpanel.innerHTML = SUBPANELS[cat] ? SUBPANELS[cat]() : "";
+    subpanel.classList.add("open");
+  });
+});
+
+function refreshSubpanel() {
+  const active = document.querySelector(".cat-btn.active");
+  if (active && SUBPANELS[active.dataset.cat]) subpanel.innerHTML = SUBPANELS[active.dataset.cat]();
+}
+function setTool(t) { state.tool = t; refreshSubpanel(); }
+function setColor(c) { state.color = c; refreshSubpanel(); }
+function clearInk() { inkCanvas.getContext("2d").clearRect(0, 0, inkCanvas.width, inkCanvas.height); }
+function addShape(kind, sz) { createBoardObject({ w: sz, h: sz, html: shapeSvg(kind, state.color) }); }
+function addSticker(html) { createBoardObject({ w: 70, h: 70, html }); }
+function addArrow(sym) { createBoardObject({ w: 80, h: 70, html: `<div style="font-size:48px;color:${state.color};text-align:center;line-height:70px;">${sym}</div>` }); }
+function setBg(k) { state.bgImage = null; state.bgType = k; drawBackground(); refreshSubpanel(); }
+function toggleMagnifier() { state.magnifierOn = !state.magnifierOn; magEl.style.display = state.magnifierOn ? "block" : "none"; refreshSubpanel(); }
+function toggleSpotlight() { state.spotlightOn = !state.spotlightOn; if (!state.spotlightOn) updateSpotlight(0,0); refreshSubpanel(); }
+function setCurtain(mode) {
+  state.curtainMode = mode;
+  const top = document.getElementById("curtain-top"), bot = document.getElementById("curtain-bottom");
+  top.style.display = mode === "top" ? "block" : "none";
+  bot.style.display = mode === "bottom" ? "block" : "none";
+  if (mode === "top") top.style.height = "45%";
+  if (mode === "bottom") bot.style.height = "45%";
+}
+function toggleAssistGrid() { state.assistGrid = !state.assistGrid; drawAssistLayer(); refreshSubpanel(); }
+function toggleSymmetry() { state.symmetryAxis = !state.symmetryAxis; drawAssistLayer(); refreshSubpanel(); }
+function clearAssistCells() { state.assistCells.clear(); drawAssistLayer(); }
+
+function addCircleFraction() {
+  const num = Math.max(1, Number(document.getElementById("f-num")?.value || 3));
+  const den = Math.max(2, Number(document.getElementById("f-den")?.value || 4));
+  let slices = "";
+  for (let i = 0; i < den; i++) {
+    const a1 = (i * 2 * Math.PI) / den - Math.PI / 2;
+    const a2 = ((i + 1) * 2 * Math.PI) / den - Math.PI / 2;
+    const x1 = 50 + 40 * Math.cos(a1), y1 = 50 + 40 * Math.sin(a1);
+    const x2 = 50 + 40 * Math.cos(a2), y2 = 50 + 40 * Math.sin(a2);
+    const large = (a2 - a1) > Math.PI ? 1 : 0;
+    const fill = i < num ? state.color + "88" : "#ffffff";
+    slices += `<path d="M50,50 L${x1},${y1} A40,40 0 ${large},1 ${x2},${y2} Z" fill="${fill}" stroke="#0f172a" stroke-width="2"/>`;
+  }
+  createBoardObject({ w: 120, h: 120, html: `<svg viewBox="0 0 100 100">${slices}</svg>` });
+}
+
+function addBarFraction() {
+  const num = Math.max(1, Number(document.getElementById("f-num")?.value || 3));
+  const den = Math.max(2, Number(document.getElementById("f-den")?.value || 4));
+  const w = 180 / den;
+  let bars = "";
+  for (let i = 0; i < den; i++) {
+    bars += `<rect x="${i * w}" y="0" width="${w}" height="36" fill="${i < num ? state.color + '88' : '#fff'}" stroke="#0f172a" stroke-width="2"/>`;
+  }
+  createBoardObject({ w: 186, h: 42, html: `<svg viewBox="0 0 184 40">${bars}</svg>` });
+}
+
+function addNumberLine(minV, maxV) {
+  let ticks = `<line x1="15" y1="35" x2="265" y2="35" stroke="#0f172a" stroke-width="3"/>`;
+  if (minV !== null && maxV !== null) {
+    const steps = maxV - minV;
+    for (let i = 0; i <= steps; i++) {
+      const x = 20 + (i * 240) / Math.max(1, steps);
+      ticks += `<line x1="${x}" y1="28" x2="${x}" y2="42" stroke="#0f172a" stroke-width="2"/><text x="${x}" y="58" font-size="11" text-anchor="middle">${toFa(minV + i)}</text>`;
+    }
+  }
+  createBoardObject({ w: 280, h: 70, html: `<svg viewBox="0 0 280 70">${ticks}</svg>` });
+}
+
+function addCoordPlane() {
+  createBoardObject({
+    w: 170, h: 170,
+    html: `<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#fff" stroke="#cbd5e1"/><line x1="80" y1="10" x2="80" y2="150" stroke="#0f172a" stroke-width="2"/><line x1="10" y1="80" x2="150" y2="80" stroke="#0f172a" stroke-width="2"/></svg>`
+  });
+}
+
+function addTally(count) {
+  createBoardObject({ w: 90, h: 60, html: `<div style="font-size:24px;font-weight:bold;color:${state.color};text-align:center;">${"l ".repeat(count)}</div>` });
+}
+
+function addBaseTen(kind) {
+  const styles = {
+    unit: `width:24px;height:24px;background:#38bdf8;border:2px solid #0284c7;border-radius:4px;`,
+    ten: `width:24px;height:90px;background:#4ade80;border:2px solid #16a34a;border-radius:4px;`,
+    hundred: `width:90px;height:90px;background:#fbbf24;border:2px solid #d97706;border-radius:6px;`
+  };
+  const dim = kind === "ten" ? [34, 96] : kind === "hundred" ? [96, 96] : [32, 32];
+  createBoardObject({ w: dim[0], h: dim[1], html: `<div style="${styles[kind]}"></div>` });
+}
+
+function addTenFrame() {
+  let cells = "";
+  for (let i = 0; i < 10; i++) {
+    cells += `<div onclick="this.style.background=this.style.background?'':'#ef4444'" style="border:2px solid #0f172a;border-radius:6px;cursor:pointer;"></div>`;
+  }
+  createBoardObject({ w: 210, h: 90, html: `<div style="display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(2,1fr);width:100%;height:100%;gap:4px;background:#fff;padding:4px;border-radius:8px;">${cells}</div>` });
+}
+
+function addRuler() {
+  createBoardObject({
+    w: 240, h: 48,
+    html: `<div style="width:100%;height:100%;background:rgba(219,234,254,0.75);border:2px solid #2563eb;border-radius:6px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 8px 4px;font-size:11px;font-weight:bold;">${Array.from({length:16},(_,i)=>`<span>${toFa(i)}</span>`).join("")}</div>`
+  });
+}
+
+function addProtractor() {
+  createBoardObject({
+    w: 180, h: 95,
+    html: `<svg viewBox="0 0 200 105"><path d="M10,95 A90,90 0 0,1 190,95 Z" fill="rgba(224,242,254,0.75)" stroke="#0284c7" stroke-width="3"/><line x1="100" y1="95" x2="100" y2="15" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="4,3"/></svg>`
+  });
+}
+
+function addPlaceValue() {
+  createBoardObject({
+    w: 220, h: 95,
+    html: `<table style="width:100%;height:100%;border-collapse:collapse;background:#fff;text-align:center;font-size:13px;"><tr><th style="border:1px solid #64748b;background:#fef3c7;">صدگان</th><th style="border:1px solid #64748b;background:#dcfce7;">دهگان</th><th style="border:1px solid #64748b;background:#e0f2fe;">یکان</th></tr><tr><td contenteditable style="border:1px solid #64748b;font-size:18px;">۰</td><td contenteditable style="border:1px solid #64748b;font-size:18px;">۰</td><td contenteditable style="border:1px solid #64748b;font-size:18px;">۰</td></tr></table>`
+  });
+}
+
+function addClock() {
+  createBoardObject({
+    w: 120, h: 120,
+    html: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#fff" stroke="#0f172a" stroke-width="3"/><line x1="50" y1="50" x2="50" y2="24" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/><line x1="50" y1="50" x2="72" y2="50" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/><circle cx="50" cy="50" r="4" fill="#0f172a"/></svg>`
+  });
+}
+
+function addFormula() {
+  const f = prompt("فرمول یا عبارت ریاضی را وارد کنید (مثلاً a² + b² = c²):");
+  if (f) createBoardObject({ w: 170, h: 46, html: `<div style="font-size:20px;font-weight:bold;color:${state.color};background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;text-align:center;">${escapeHtml(f)}</div>` });
+}
+
+// آپلود گیف/تصویر استیکر، پس‌زمینه، کتاب و فایل HTML بازی
+document.getElementById("file-media").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);
+  addSticker(`<img src="${url}" style="width:100%;height:100%;object-fit:contain;" />`);
+});
+
+document.getElementById("file-bg").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => { state.bgImage = img; drawBackground(); };
+  img.src = URL.createObjectURL(f);
+});
+
+document.getElementById("file-book").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => { state.bookImg = img; drawBookLayer(); state.assistGrid = true; drawAssistLayer(); };
+  img.src = URL.createObjectURL(f);
+});
+
+document.getElementById("file-html").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const htmlStr = String(reader.result || "");
+    state.lastGameHtml = htmlStr;
+    const bytes = new TextEncoder().encode(htmlStr);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 = encodeURIComponent(btoa(bin));
+    const baseUrl = window.location.href.split("#")[0];
+    document.getElementById("game-link-out").value = `${baseUrl}#play=${b64}`;
+    document.getElementById("html-modal").style.display = "flex";
+  };
+  reader.readAsText(f, "utf-8");
+});
+
+function closeHtmlModal() { document.getElementById("html-modal").style.display = "none"; }
+function copyGameLink() {
+  const inp = document.getElementById("game-link-out");
+  inp.select();
+  navigator.clipboard?.writeText(inp.value);
+}
+function downloadStandaloneGame() {
+  if (!state.lastGameHtml) return;
+  const blob = new Blob([state.lastGameHtml], { type: "text/html;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "game.html";
+  a.click();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+resizeAll();
+</script>
+</body>
+</html>
